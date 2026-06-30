@@ -1,65 +1,123 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import { useEffect, useState } from "react";
+import { Card } from "@/components/ui/card";
+import { UserInfo } from "@/components/UserInfo";
+import { IssueFilters } from "@/components/IssueFilters";
+import { IssueTable } from "@/components/IssueTable";
+import { IssueSkeleton } from "@/components/IssueSkeleton";
+import type { JiraIssue, JiraUser } from "@/types/jira";
+
+export default function DashboardPage() {
+  const [issues, setIssues] = useState<JiraIssue[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState("");
+  const [user, setUser] = useState<JiraUser | null>(null);
+
+  useEffect(() => {
+    const fetchUserAndIssues = async () => {
+      try {
+        setLoading(true);
+        setError(null);
+
+        const [userRes, issuesRes] = await Promise.all([
+          fetch("/api/jira/me"),
+          fetch("/api/jira/issues"),
+        ]);
+
+        if (!userRes.ok) {
+          throw new Error("사용자 정보 조회 실패");
+        }
+
+        if (!issuesRes.ok) {
+          throw new Error("이슈 조회 실패");
+        }
+
+        const userData = await userRes.json();
+        const issuesData = await issuesRes.json();
+
+        setUser(userData);
+        setIssues(issuesData.issues || []);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "알 수 없는 오류";
+        setError(message);
+        setUser(null);
+        setIssues([]);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchUserAndIssues();
+  }, []);
+
+  useEffect(() => {
+    const fetchIssuesWithFilter = async () => {
+      try {
+        setLoading(true);
+        setError(null);
+
+        const url = new URL("/api/jira/issues", window.location.origin);
+        if (statusFilter) {
+          url.searchParams.append("status", statusFilter);
+        }
+
+        const res = await fetch(url.toString());
+
+        if (!res.ok) {
+          throw new Error("이슈 조회 실패");
+        }
+
+        const data = await res.json();
+        setIssues(data.issues || []);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "알 수 없는 오류";
+        setError(message);
+        setIssues([]);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    if (statusFilter !== "") {
+      fetchIssuesWithFilter();
+    }
+  }, [statusFilter]);
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <main className="flex-1 bg-gray-50 p-6">
+      <div className="max-w-6xl mx-auto space-y-6">
+        {/* Header */}
+        <div className="space-y-4">
+          <h1 className="text-3xl font-bold">Jira Dashboard</h1>
+          <div className="bg-white rounded-lg p-4 border border-gray-200">
+            <UserInfo user={user} />
+          </div>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+
+        {/* Filters */}
+        <div className="bg-white rounded-lg p-4 border border-gray-200">
+          <IssueFilters value={statusFilter} onChange={setStatusFilter} />
         </div>
-      </main>
-    </div>
+
+        {/* Content */}
+        <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
+          {error ? (
+            <Card className="p-6 border-red-200 bg-red-50">
+              <p className="text-red-700 font-medium">{error}</p>
+            </Card>
+          ) : loading ? (
+            <div className="p-6">
+              <IssueSkeleton />
+            </div>
+          ) : (
+            <div className="p-6">
+              <IssueTable issues={issues} />
+            </div>
+          )}
+        </div>
+      </div>
+    </main>
   );
 }
